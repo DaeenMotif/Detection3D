@@ -1,119 +1,169 @@
-# FocalFormer3D: Focusing on Hard Instance for 3D Object Detection
-> **FocalFormer3D: Focusing on Hard Instance for 3D Object Detection**, ICCV 2023.            
+# Detection3D — FocalFormer3D Inference on a Custom LiDAR + 6-Camera Dataset
 
-> [Yilun Chen](http://yilunchen.com/about/), [Zhiding Yu](https://chrisding.github.io/), [Yukang Chen](https://yukangchen.com/), [Shiyi Lan](https://voidrank.github.io/), [Anima Anandkumar](http://tensorlab.cms.caltech.edu/users/anima/), [Jiaya Jia](https://jiaya.me/), [Jose M. Alvarez](https://alvarezlopezjosem.github.io/)
+This repo runs the pretrained **FocalFormer3D-LC** (LiDAR + Camera) nuScenes
+detector on a custom autonomous-driving dataset (300 frames, 10 Hz, LiDAR +
+6 cameras) and produces tracked, world-frame 3D object trajectories plus
+per-pixel masks for downstream Gaussian Splatting.
 
-> [[Paper]](https://arxiv.org/abs/2308.04556)
+Inference-only — no training. The pretrained nuScenes checkpoint is used as-is,
+with a 10→3 class remap (vehicle / pedestrian / bicycle).
 
-### Abstract
+Based on [FocalFormer3D (ICCV 2023)](https://arxiv.org/abs/2308.04556).
 
-False negatives (FN) in 3D object detection, {\em e.g.}, missing predictions of pedestrians, vehicles, or other obstacles, can lead to potentially dangerous situations in autonomous driving. While being fatal, this issue is understudied in many current 3D detection methods. In this work, we propose Hard Instance Probing (HIP), a general pipeline that identifies \textit{FN} in a multi-stage manner and guides the models to focus on excavating difficult instances. For 3D object detection, we instantiate this method as FocalFormer3D, a simple yet effective detector that excels at excavating difficult objects and improving prediction recall. FocalFormer3D features a multi-stage query generation to discover hard objects and a box-level transformer decoder to efficiently distinguish objects from massive object candidates. Experimental results on the nuScenes and Waymo datasets validate the superior performance of FocalFormer3D. The advantage leads to strong performance on both detection and tracking, in both LiDAR and multi-modal settings. Notably, FocalFormer3D achieves a 70.5 mAP and 73.9 NDS on nuScenes detection benchmark, while the nuScenes tracking benchmark shows 72.1 AMOTA, both ranking 1st place on the nuScenes LiDAR leaderboard.
+---
 
-### Hard Instance Probing 
+## What this repo contains
 
-<div align='center'>
-<img src="./doc/hip.png" height="360px" width="460px"> 
-</div>
+| Component | Purpose |
+|---|---|
+| `projects/mmdet3d_plugin/` | FocalFormer3D model code, **ported from mmdet3d 0.17 → 1.4 API** |
+| `projects/configs/custom/FocalFormer3D_LC_custom.py` | Inference-only config for the custom dataset |
+| `scripts/run_inference.py` | Single-frame forward pass |
+| `scripts/run_video.py` | Detection over all 300 frames (visualization) |
+| `scripts/postprocess_tracking.py` | Full pipeline: detect → track → refine → export |
+| `scripts/save_undistorted.py` | Camera undistortion + uniform resize to model input |
+| `scripts/generate_ego_masks.py` | Web tool for one-time ego-vehicle polygon masks |
+| `scripts/generate_dynamic_sky_masks.py` | SegFormer ∩ 3D-box dynamic + sky masks |
+| `scripts/generate_masks_mask2former.py` | Mask2Former variant (recommended) |
 
-## News
+Per-area details:
+- **Environment setup** → [`INSTALL.md`](./INSTALL.md)
+- **Dataset schema & coordinate frames** → [`DATASET_LAYOUT.md`](./DATASET_LAYOUT.md), [`DATASET_README.md`](./DATASET_README.md)
+- **Detection + tracking pipeline** → [`DETECTION_README.md`](./DETECTION_README.md)
+- **GS masking pipeline** → [`MASKING_README.md`](./MASKING_README.md)
+- **Project goals & nuScenes compatibility notes** → [`PROJECT_README.md`](./PROJECT_README.md)
 
-- **(2023/8/11)** 🔥 We release the code of FocalFormer3D.
-- **(2023/7/14)** FocalFormer3D is accepted by ICCV 2023.
-- **(2023/5/8)** 🏆 Our single multi-modal fusion model FocalFormer3D-F outshines all other non-TTA approaches on [nuScenes Detection benchmark](https://www.nuscenes.org/object-detection?externalData=all&mapData=all&modalities=Any).
-- **(2023/3/10)** 🏆 FocalFormer3D ranks first on [nuScenes LiDAR Detection benchmark](https://www.nuscenes.org/object-detection?externalData=all&mapData=all&modalities=Lidar).
-- **(2023/3/10)** 🏆 FocalFormer3D ranks first on [nuScenes LiDAR Tracking benchmark](https://www.nuscenes.org/tracking?externalData=all&mapData=all&modalities=Lidar).
+---
 
+## Setup
 
-## Results
+Hopper-class GPUs (sm_90, e.g. H100/H200) require a modernized stack — the
+original `doc/install.md` (CUDA 11.1 / PyTorch 1.9 / mmdet3d 0.17) does not
+work. The verified environment is:
 
-### 3D Object Detection (nuScenes Detection & Tracking Leaderboard)
+- Python 3.10, PyTorch 2.2.2+cu121, NumPy 1.24.4
+- mmengine 0.10.4, mmcv 2.1.0 (source build), mmdet 3.2.0, mmdet3d 1.4.0
+- spconv-cu120, conda-local CUDA toolkit 12.1.1
 
-|   Model   | Modality | mAP  | NDS | AMOTA  | Result Files |
-| :-------: | :------: | :--: | :--: | :--: | :------: |
-| FocalFormer3D-F |   C+L    | 72.4 | 74.5 | 73.9 | [Detection](https://drive.google.com/file/d/1Bm3on5SYl1Lu99H_1kyBRTGmQNNnAE-W/view?usp=sharing) / [Tracking](https://drive.google.com/file/d/1YMavHi8M1lx1lrxIQpFdDW3b5ZpiNHQB/view?usp=sharing) |
-| FocalFormer3D |   L    | 68.7 | 72.6 | 71.5 | [Detection](https://drive.google.com/file/d/1-kwB-quXllWuYngNPs_ePZIiZK-QaAQK/view?usp=sharing) / [Tracking](https://drive.google.com/file/d/1Bw8ejZ4DVkMilxDf3L9s9dw7q7sZiggN/view?usp=sharing) |
-| FocalFormer3D-TTA |   L    | 70.5 | 73.9 | 72.1 | [Detection](https://drive.google.com/file/d/1MuMGJkN2exMtXZlF_86FcMEuW_U9kZYq/view?usp=sharing) / [Tracking](https://drive.google.com/file/d/1ExqGwvP4oAdJtSgwzP2dcbw5rOgPD7Pw/view?usp=sharing) |
+**Follow [`INSTALL.md`](./INSTALL.md) end to end** — it covers conda env
+creation, the source build of mmcv for sm_90, JIT compilation of the two
+repo-local CUDA ops (`bev_pool`, `locatt_ops`), and the pitfalls encountered
+during initial setup.
 
-### 3D Object Detection (on nuScenes validation set)
+---
 
-|   Model   | Modality | mAP  | NDS  | Checkpoint |
-| :-------: | :------: | :--: | :--: | :--------: |
-| [FocalFormer3D-F](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/FocalFormer3D_LC.py) |   C+L    | 70.5 | 73.1 | [FocalFormer3D_LC.pth](https://drive.google.com/file/d/1yJyj7NrGLtj0j_tP3-vU0P0UflA-AmCh/view?usp=sharing) |
-| [FocalFormer3D](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/FocalFormer3D_L.py) |   L    | 66.4 | 70.9 | [FocalFormer3D_L.pth](https://drive.google.com/file/d/1OMj00n_pbAotlGi2JyqptYSgpt6mfyu5/view?usp=sharing) |
-| [DeformFormer3D](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/DeformFormer3D_L.py) |  L   | 65.5 | 70.7 | [DeformFormer3D_L.pth](https://drive.google.com/file/d/1kNgeqpnseyortg92RpYgXfDpYelsZZph/view?usp=sharing) |
-| [DeformFormer3D-R50](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/DeformFormer3D_C_R50.py) |  C   | 30.0 | 36.3 | [DeformFormer3D_C_R50.pth](https://drive.google.com/file/d/1gxITap9tO0PhbdG1FzvgfkB7seaGEaGm/view?usp=sharing) |
+## Pretrained weights
 
-### 3D Object Detection (on Waymo validation set)
+Place these in the repo root:
 
-Since WOD does not allow distributing the pretrained weights, we only report the model results trained on the full training split and 20\% training split of the Waymo dataset. The official metrics mAP/mAPH on the Waymo validation set are reported as follows. 
+| File | Purpose |
+|---|---|
+| `FocalFormer3D_LC_ep6_mAP705_NDS731.pth` | LiDAR+Camera weights (nuScenes, mAP 70.5 / NDS 73.1) |
+| `r50_fpn_voxel_0075.pth` | nuImage-pretrained ResNet50-FPN image backbone |
 
-|   Model   | Modality | Overall_L2 | Veh_L2 | Ped_L2 | Cyc_L2  |
-| :-------: | :------: | :-------: | :--: | :--: | :--: | 
-| [FocalFormer3D (1/5 split)](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/FocalFormer3D_Waymo15_L.py)  |   L    | 68.1 / 65.6 | 66.4 / 65.9 | 69.0 / 62.8 | 69.0 / 67.9 |
-| [DeformFormer3D (1/5 split)](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/DeformFormer3D_Waymo15_L.py)  |  L   | 67.2 / 64.5 | 65.8 / 65.3 | 68.3 / 61.9 | 67.4 / 66.4 |
-| [FocalFormer3D](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/FocalFormer3D_Waymo_L.py) |   L    | 71.5 / 69.0 | 68.1 / 67.6 | 72.7 / 66.8 | 73.7 / 72.6 |
-| [DeformFormer3D](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/DeformFormer3D_Waymo_L.py) |  L   | 70.9 / 68.4 | 67.7 / 67.3 | 72.4 / 66.4 | 72.6 / 71.4 |
+Original download links: see the [FocalFormer3D releases](https://github.com/NVlabs/FocalFormer3D) and the [pretrained backbone](https://drive.google.com/file/d/1IaLMcRu4SYTqcD6K1HF5UjfnRICB_IQM/view).
 
-## Get Started
+---
 
-**a. Installation and data preparation.**
+## Dataset layout
 
-This implementation is build upon [mmdetection3d](https://github.com/open-mmlab/mmdetection3d), please follow the steps in [install.md](./doc/install.md) to prepare the environment.
+The custom dataset has 300 frames (`f01250`–`f01549`), 10 Hz, with:
 
-**b. Get the pretrained nuImage-pretrained image backbone weights.**
-Downloads the [pretrained backbone weights](https://drive.google.com/file/d/1IaLMcRu4SYTqcD6K1HF5UjfnRICB_IQM/view?usp=sharing) to pretrained/.
+- **LiDAR**: `.laz` (LAS 1.4 PF6), single-sweep, ~117k pts/frame, vehicle-frame
+- **6 cameras**: 1920×1536, 8-param OpenCV rational distortion model
+- **Ego poses**: KISS-ICP odometry, vehicle → ENU world (4×4)
 
-**c. Train and evaluation.**
-```shell
-# First, train deformformer3d with 8 GPUs
-bash tools/dist_train.sh projects/configs/focalformer3d/DeformFormer3D_L.py 8
-# Second, finetune focalformer3d with 8 GPUs
-bash tools/dist_train.sh projects/configs/focalformer3d/FocalFormer3D_L.py 8
-# Third, test with 8 GPUs
-bash tools/dist_test.sh projects/configs/focalformer3d/FocalFormer3D_L.py ${CHECKPOINT_FILE} 8 
+All spatial data is in **metres** with no normalization. See
+[`DATASET_LAYOUT.md`](./DATASET_LAYOUT.md) for the full schema and
+[`DATASET_README.md`](./DATASET_README.md) for coordinate-frame conventions.
+
+### nuScenes compatibility (handled at inference time)
+
+| Aspect | Custom | Action |
+|---|---|---|
+| LiDAR channels | (x,y,z,intensity) | pad 5th channel `dt=0` |
+| Intensity scale | uint16, 6–5727 | `*65535/22` to match nuScenes |
+| Point cloud range | ±175 m | crop to `[-54,54]×[-54,54]×[-5,3]` m |
+| Image distortion | strong (k1 up to 28.6) | undistort with OpenCV |
+| Image resolution | 1920×1536 | uniform 0.4169× scale + center-crop → 800×448 |
+| Classes | 3 (vehicle/ped/bicycle) | 10→3 nuScenes class remap |
+
+---
+
+## Running
+
+```bash
+# 1. Preprocess camera images (undistort + resize)
+python scripts/save_undistorted.py
+
+# 2. Full detection + tracking pipeline (~1 s/frame on GPU)
+/home/daeen/anaconda3/envs/ff3d/bin/python scripts/postprocess_tracking.py
+
+# Re-run post-processing only (uses cached raw_detections.pkl)
+/home/daeen/anaconda3/envs/ff3d/bin/python scripts/postprocess_tracking.py --skip-detect
 ```
 
-**d. For Test-time Aug**
+Outputs (in `results/`):
 
-The test-time augmentation configuration can be found in [FocalFormer3D_LC_TTA.py](https://github.com/NVlabs/FocalFormer3D/blob/master/projects/configs/focalformer3d/FocalFormer3D_LC_TTA.py). Available augmentations include double-flipping and 3-scale scaling.
+- `instance_table.json` — per-instance box dims `[w,l,h]` + `obj_to_world` 4×4 per frame
+- `instance_table.csv` — flat version
+- `raw_detections.pkl` — cached per-frame detections
+- `bev_trajectories.png` — bird's-eye trajectory plot
+- `tracked_video.mp4` — 6-camera mosaic with tracked IDs
 
-**e. For Submission**
+### Masking for Gaussian Splatting
 
-Update your configuration file and re-train the model, follow these steps:
-1. Replace all instances of xxx_train.pkl with xxx_trainval.pkl in the config file.
-2. Retrain the model using the procedure detailed above.
+```bash
+# One-time ego-vehicle polygon masks (interactive web tool)
+python scripts/generate_ego_masks.py --port 8765
 
-At the inference stage,
-1. Substitute all instances of xxx_val.pkl with xxx_test.pkl in the config file.
-2. Execute the following command:
-```shell
-# test with 8 GPUs
-bash tools/dist_test.sh projects/configs/focalformer3d/FocalFormer3D_L.py ${CHECKPOINT_FILE} 8 --format-only
+# Per-frame dynamic + sky masks (Mask2Former, recommended)
+python scripts/generate_masks_mask2former.py \
+  --data_root /home/daeen/ourdata/sample \
+  --results_dir ./results \
+  --output_dir /home/daeen/ourdata/sample/preprocessed/masks_m2f
 ```
-The test results will be saved in the ./work_dirs/submissions/ directory, as specified in tools/test.py.
 
-## TODO
-- [x] Release Code
-- [x] Test-Time Aug
+See [`MASKING_README.md`](./MASKING_README.md) for the full mask hierarchy
+(ego / sky / dynamic{all,vehicle,human}) and the SegFormer vs Mask2Former
+trade-off.
+
+---
+
+## What was changed vs upstream FocalFormer3D
+
+1. **API migration mmdet3d 0.17 → 1.4**: registries (`PIPELINES`→`TRANSFORMS`,
+   `BBOX_CODERS`→`TASK_UTILS`), `mmdet.ResNet`/`mmdet.FPN` cross-registry
+   lookups, removed training-only paths.
+2. **mmcv 1.x → 2.x checkpoint remap**: `attentions.0/1` → `self_attn`/`cross_attn`,
+   `ffns.0` → `ffn`, FFN layer reindex.
+3. **Attention call signatures**: `MultiheadAttention` returns single tensor,
+   `MultiScaleDeformableAttention` auto-permutes with `batch_first=False`.
+4. **CUDA ops**: replaced JIT compile with pre-compiled `.so` loading to
+   avoid stale-lockfile deadlocks. Header fix in `locatt_ops` for PyTorch 2.x:
+   explicit `#include <ATen/cuda/CUDAContext.h>`.
+5. **Custom dataset adapter**: vehicle→LiDAR frame transform, intensity rescale,
+   undistortion + uniform-scale resize, manual `img_metas` with
+   `LiDARInstance3DBoxes` class.
+6. **Post-processing**: Hungarian tracking, dimension consensus, Z stabilization,
+   Savitzky-Golay smoothing, gap interpolation.
+
+See [`DETECTION_README.md`](./DETECTION_README.md) for the full change log
+including the camera intrinsic scaling bug fix (2026-04-27).
+
+---
 
 ## Acknowledgement
-Many thanks to the following open-source projects:
-* [mmdetection3d](https://github.com/open-mmlab/mmdetection3d)
-* [transfusion](https://github.com/XuyangBai/TransFusion)
-* [DeepInteraction](https://github.com/fudan-zvg/DeepInteraction)
-* [BEVFusion-ADLAB](https://github.com/ADLab-AutoDrive/BEVFusion)
-* [BEVFusion-MITHANLAB](https://github.com/mit-han-lab/bevfusion)
-* [CenterPoint](https://github.com/tianweiy/CenterPoint)
 
-## LICENSE
+- [FocalFormer3D](https://github.com/NVlabs/FocalFormer3D) (NVlabs, ICCV 2023)
+- [mmdetection3d](https://github.com/open-mmlab/mmdetection3d)
+- [TransFusion](https://github.com/XuyangBai/TransFusion), [DeepInteraction](https://github.com/fudan-zvg/DeepInteraction), [BEVFusion](https://github.com/mit-han-lab/bevfusion), [CenterPoint](https://github.com/tianweiy/CenterPoint)
 
-Copyright © 2023, NVIDIA Corporation. All rights reserved.
+## License
 
-This work is made available under the Nvidia Source Code License-NC. Click here to view a copy of this license.
-
-The pre-trained models are shared under CC-BY-NC-SA-4.0. If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
-
-For business inquiries, please visit our website and submit the form: NVIDIA Research Licensing
+Original FocalFormer3D code is released under the
+[NVIDIA Source Code License-NC](https://github.com/NVlabs/FocalFormer3D/blob/master/LICENSE).
+Modifications in this repo inherit the same license.
 
 ## Reference
 
@@ -125,4 +175,3 @@ For business inquiries, please visit our website and submit the form: NVIDIA Res
   year={2023}
 }
 ```
-

@@ -1,0 +1,84 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.eggs/
+build/
+dist/
+.Python
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ── Editors / OS ──────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ── Environments ──────────────────────────────────────────────────────────────
+.env
+.venv/
+venv/
+env/
+
+# ── Model checkpoints (large binaries) ────────────────────────────────────────
+*.pth
+*.pt
+*.ckpt
+pretrained/
+
+# ── Logs / mmengine work dirs ─────────────────────────────────────────────────
+work_dirs/
+*.log
+*.log.json
+events.out.tfevents.*
+
+# ── Compiled CUDA op artifacts ────────────────────────────────────────────────
+*.o
+*.lock
+projects/mmdet3d_plugin/models/utils/ops/**/build/
+
+# ── Detection / tracking results ──────────────────────────────────────────────
+results/
+results_full/
+results_*/
+*.pkl
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+
+# Selected figures we DO want to keep
+!doc/*.png
+!doc/*.jpg
+
+# ── Phase-0 calibration / verification outputs ────────────────────────────────
+scripts/phase0_output/
+scripts/__pycache__/
+
+# ── Generated masks (large, regeneratable) ────────────────────────────────────
+masks/
+masks_m2f/
+masks_sam3/
+
+# ── Datasets (never commit) ───────────────────────────────────────────────────
+data/
+nuscenes/
+waymo/
+*.laz
+*.las
+*.npy
+*.bin
+
+# Allow tiny example npys if ever needed (uncomment to whitelist)
+# !examples/*.npy
+
+# ── Internal / scratch docs ───────────────────────────────────────────────────
+CLAUDE_CODE_PROMPT.md
